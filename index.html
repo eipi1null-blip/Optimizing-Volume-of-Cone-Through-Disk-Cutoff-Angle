@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cone From Circular Sheet Applet</title>
+  <style>
+    :root {
+      --panel: #e9edf6;
+      --panel-line: #d9dce4;
+      --ink: #42434a;
+      --track: #cfd3dc;
+      --border: #888b92;
+      --white: #fff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--white);
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    .applet {
+      width: min(1338px, 100vw);
+      min-height: 746px;
+      display: grid;
+      grid-template-columns: 514px minmax(0, 1fr);
+      border: 2px solid var(--border);
+      background: var(--white);
+    }
+
+    .panel {
+      padding: 58px 48px;
+      background: var(--panel);
+      border-right: 3px solid var(--panel-line);
+    }
+
+    .control-block,
+    .volume-block {
+      display: block;
+      font-weight: 700;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    }
+
+    .control-block span,
+    .volume-block span {
+      display: block;
+      font-size: clamp(38px, 4vw, 54px);
+      line-height: 1.15;
+    }
+
+    .control-block strong {
+      display: block;
+      margin-top: 20px;
+      text-align: center;
+      font-size: clamp(42px, 4.2vw, 58px);
+    }
+
+    .slider {
+      display: block;
+      width: 100%;
+      margin: 26px 0 86px;
+      appearance: none;
+      background: transparent;
+      accent-color: #555;
+    }
+
+    .slider::-webkit-slider-runnable-track {
+      height: 11px;
+      border-radius: 999px;
+      background: var(--track);
+    }
+
+    .slider::-moz-range-track {
+      height: 11px;
+      border-radius: 999px;
+      background: var(--track);
+    }
+
+    .slider::-webkit-slider-thumb {
+      appearance: none;
+      width: 38px;
+      height: 38px;
+      margin-top: -14px;
+      border: 3px solid #151515;
+      border-radius: 50%;
+      background: #4b4b4b;
+      box-shadow: 0 0 0 8px rgba(0, 0, 0, 0.12);
+    }
+
+    .slider::-moz-range-thumb {
+      width: 38px;
+      height: 38px;
+      border: 3px solid #151515;
+      border-radius: 50%;
+      background: #4b4b4b;
+      box-shadow: 0 0 0 8px rgba(0, 0, 0, 0.12);
+    }
+
+    .make-control {
+      margin-top: 8px;
+    }
+
+    .volume-block {
+      margin-top: 10px;
+      text-align: center;
+    }
+
+    .volume-block > span {
+      text-align: left;
+    }
+
+    .volume-block strong {
+      display: block;
+      margin-top: 14px;
+      font-size: clamp(38px, 4vw, 54px);
+    }
+
+    .volume-block i {
+      font-style: italic;
+    }
+
+    .scene-wrap {
+      position: relative;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 560px;
+      background: #fff;
+    }
+
+    @media (max-width: 880px) {
+      .applet {
+        grid-template-columns: 1fr;
+        min-height: 0;
+      }
+
+      .panel {
+        padding: 24px;
+        border-right: 0;
+        border-bottom: 3px solid var(--panel-line);
+      }
+
+      .control-block span,
+      .volume-block span,
+      .control-block strong,
+      .volume-block strong {
+        font-size: 34px;
+      }
+
+      .slider {
+        margin-bottom: 34px;
+      }
+
+      canvas {
+        min-height: 430px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="applet" aria-label="Cone from circular sheet applet">
+    <aside class="panel">
+      <label class="control-block" for="angleSlider">
+        <span>Angle of cut</span>
+        <strong><output id="angleOutput" for="angleSlider">90</output>&deg;</strong>
+      </label>
+      <input id="angleSlider" class="slider" type="range" min="1" max="300" value="90" step="1">
+
+      <label class="control-block make-control" for="foldSlider">
+        <span>Make the cone</span>
+      </label>
+      <input id="foldSlider" class="slider" type="range" min="0" max="100" value="0" step="1">
+
+      <div class="volume-block" aria-live="polite">
+        <span>Volume:</span>
+        <strong><span id="volumeOutput">0.38962</span><i>R</i><sup>3</sup></strong>
+      </div>
+    </aside>
+
+    <section class="scene-wrap" aria-label="Cone visualization">
+      <canvas id="scene" width="900" height="560"></canvas>
+    </section>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const angleSlider = document.getElementById("angleSlider");
+    const foldSlider = document.getElementById("foldSlider");
+    const angleOutput = document.getElementById("angleOutput");
+    const volumeOutput = document.getElementById("volumeOutput");
+
+    function coneValues(angleDegrees) {
+      const baseRadius = (360 - angleDegrees) / 360;
+      const height = Math.sqrt(Math.max(0, 1 - baseRadius * baseRadius));
+      const volume = (Math.PI * baseRadius * baseRadius * height) / 3;
+      return { baseRadius, height, volume };
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const width = Math.max(480, Math.round(rect.width * dpr));
+      const height = Math.max(420, Math.round(rect.height * dpr));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function ellipsePoint(cx, cy, rx, ry, t) {
+      return { x: cx + rx * Math.cos(t), y: cy + ry * Math.sin(t) };
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function mixPoint(a, b, t) {
+      return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+    }
+
+    function drawShadow(width, height, opacity) {
+      if (opacity <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      const gradient = ctx.createLinearGradient(width * 0.42, height * 0.55, width * 0.94, height * 0.96);
+      gradient.addColorStop(0, "rgba(0,0,0,0.12)");
+      gradient.addColorStop(0.45, "rgba(0,0,0,0.28)");
+      gradient.addColorStop(1, "rgba(0,0,0,0.06)");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.moveTo(width * 0.08, height * 0.60);
+      ctx.lineTo(width * 0.82, height * 0.52);
+      ctx.lineTo(width * 1.05, height * 0.82);
+      ctx.lineTo(width * 0.24, height * 0.93);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawFoldingSheet(width, height, angleDegrees, fold) {
+      const remaining = (360 - angleDegrees) * (Math.PI / 180);
+      const { baseRadius, height: coneHeight } = coneValues(angleDegrees);
+      const flatCenter = { x: width * 0.55, y: height * 0.52 };
+      const flatRadius = Math.min(width, height) * 0.34;
+      const cutGap = (angleDegrees * Math.PI) / 180;
+      const start = -Math.PI / 2 + cutGap / 2;
+      const coneCx = width * 0.52;
+      const rimY = height * 0.36;
+      const rx = Math.min(width * 0.34, height * 0.40) * (0.55 + 0.45 * baseRadius);
+      const ry = rx * 0.36;
+      const coneApex = { x: coneCx, y: rimY + height * 0.42 * coneHeight };
+      const hingeCenter = mixPoint(flatCenter, coneApex, fold);
+
+      function flatArcPoint(progress) {
+        const t = start + remaining * progress;
+        return {
+          x: flatCenter.x + flatRadius * Math.cos(t),
+          y: flatCenter.y + flatRadius * Math.sin(t)
+        };
+      }
+
+      function coneRimPoint(progress) {
+        const t = Math.PI + Math.PI * 2 * progress;
+        return ellipsePoint(coneCx, rimY, rx, ry, t);
+      }
+
+      function foldedArcPoint(progress, scale = 1) {
+        const flat = flatArcPoint(progress);
+        const cone = coneRimPoint(progress);
+        const flatScaled = {
+          x: flatCenter.x + (flat.x - flatCenter.x) * scale,
+          y: flatCenter.y + (flat.y - flatCenter.y) * scale
+        };
+        const coneScaled = {
+          x: coneApex.x + (cone.x - coneApex.x) * scale,
+          y: coneApex.y + (cone.y - coneApex.y) * scale
+        };
+        return mixPoint(flatScaled, coneScaled, fold);
+      }
+
+      ctx.save();
+      drawShadow(width, height, fold * 0.95);
+
+      ctx.beginPath();
+      ctx.moveTo(hingeCenter.x, hingeCenter.y);
+      for (let i = 0; i <= 160; i += 1) {
+        const p = foldedArcPoint(i / 160);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "rgba(93,198,223,0.58)";
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(44,77,86,0.66)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i <= 54; i += 1) {
+        const p = foldedArcPoint(i / 54);
+        ctx.beginPath();
+        ctx.moveTo(hingeCenter.x, hingeCenter.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
+
+      for (let ring = 0.34; ring <= 0.68; ring += 0.17) {
+        ctx.beginPath();
+        for (let i = 0; i <= 160; i += 1) {
+          const p = foldedArcPoint(i / 160, ring);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = "rgba(47,73,78,0.65)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      for (let i = 0; i <= 160; i += 1) {
+        const p = foldedArcPoint(i / 160);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = "rgba(64,70,76,0.75)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.beginPath();
+      for (let i = 0; i <= 160; i += 1) {
+        const p = foldedArcPoint(i / 160);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = "#a3245a";
+      ctx.lineWidth = 9;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      ctx.strokeStyle = "#d08011";
+      ctx.lineWidth = 5 + 3 * fold;
+      ctx.lineCap = "round";
+      const seam = foldedArcPoint(0.84, 0.34);
+      ctx.beginPath();
+      ctx.moveTo(hingeCenter.x - 3, hingeCenter.y);
+      ctx.lineTo(seam.x + 18 * fold, seam.y + 12 * fold);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function draw() {
+      resizeCanvas();
+      const rect = canvas.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+      const angle = Number(angleSlider.value);
+      const fold = Number(foldSlider.value) / 100;
+      const values = coneValues(angle);
+
+      angleOutput.textContent = String(angle);
+      volumeOutput.textContent = values.volume.toFixed(5);
+
+      ctx.clearRect(0, 0, width, height);
+      drawFoldingSheet(width, height, angle, fold);
+    }
+
+    angleSlider.addEventListener("input", draw);
+    foldSlider.addEventListener("input", draw);
+    window.addEventListener("resize", draw);
+    draw();
+  </script>
+</body>
+</html>
